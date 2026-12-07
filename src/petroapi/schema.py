@@ -1,4 +1,9 @@
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+# Numbers (including numeric strings) become floats, any other text is kept as is
+Value = Annotated[float | str, Field(union_mode="left_to_right")]
 
 
 class UserCreateSchema(BaseModel):
@@ -104,7 +109,7 @@ class SpotCreateSchema(BaseModel):
 
     label: str
     mineral: str | None = None
-    values: dict[str, float]
+    values: dict[str, Value]
 
 
 class SpotSchema(BaseModel):
@@ -113,7 +118,7 @@ class SpotSchema(BaseModel):
     id: int
     label: str
     mineral: str | None = None
-    values: dict[str, float]
+    values: dict[str, Value]
 
 
 class AreaCreateSchema(BaseModel):
@@ -138,7 +143,7 @@ class AreaCreateSchema(BaseModel):
     )
 
     label: str
-    values: dict[str, float]
+    values: dict[str, Value]
 
 
 class AreaSchema(BaseModel):
@@ -146,7 +151,7 @@ class AreaSchema(BaseModel):
 
     id: int
     label: str
-    values: dict[str, float]
+    values: dict[str, Value]
 
 
 class ProfileCreateSchema(BaseModel):
@@ -189,7 +194,7 @@ class ProfileSpotCreateSchema(BaseModel):
     )
 
     index: int
-    values: dict[str, float]
+    values: dict[str, Value]
 
 
 class ProfileSpotSchema(BaseModel):
@@ -197,4 +202,4 @@ class ProfileSpotSchema(BaseModel):
 
     id: int
     index: int
-    values: dict[str, float]
+    values: dict[str, Value]

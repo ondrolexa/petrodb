@@ -53,7 +53,7 @@ class Spot(Base):
     )
     label: Mapped[str] = mapped_column(String(32), nullable=False)
     mineral: Mapped[str | None] = mapped_column(String)
-    values: Mapped[dict[str, float]] = mapped_column(JSONB, nullable=False)
+    values: Mapped[dict[str, float | str]] = mapped_column(JSONB, nullable=False)
     sample: Mapped["Sample"] = relationship(back_populates="spots")
 
 
@@ -66,7 +66,7 @@ class Area(Base):
         ForeignKey("samples.id", ondelete="CASCADE"), nullable=False
     )
     label: Mapped[str] = mapped_column(String(32), nullable=False)
-    values: Mapped[dict[str, float]] = mapped_column(JSONB, nullable=False)
+    values: Mapped[dict[str, float | str]] = mapped_column(JSONB, nullable=False)
     sample: Mapped["Sample"] = relationship(back_populates="areas")
 
 
@@ -79,7 +79,7 @@ class ProfileSpot(Base):
         ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     index: Mapped[int] = mapped_column(Integer, nullable=False)
-    values: Mapped[dict[str, float]] = mapped_column(JSONB, nullable=False)
+    values: Mapped[dict[str, float | str]] = mapped_column(JSONB, nullable=False)
     profile: Mapped["Profile"] = relationship(back_populates="spots")
 
 

@@ -4,8 +4,42 @@ API to PostgreSQL based petrological database
 
 ## Run
 
-Copy `.env.sample` to `.env` and modify. For testing you can use
-`docker-compose.yml` to run postgresql database.
+Copy `.env.sample` to `.env` and modify.
+
+There are two compose files:
+
+| File | Use | How the API is reached |
+|---|---|---|
+| `docker-compose.local.yml` | local development | `http://localhost:8000` (Postgres on `localhost:5432`) |
+| `docker-compose.yml` | production, behind Traefik | `https://$PETROAPI_HOST`, no host ports |
+
+### Local
+
+```
+docker compose -f docker-compose.local.yml up -d petrodb        # just the database, for `uv run uvicorn`
+docker compose -f docker-compose.local.yml up -d --build        # or the whole stack
+```
+
+Both ports are bound to `127.0.0.1` only. Add `-f docker-compose.local.yml`
+to the `docker compose exec` commands further below when running locally.
+
+### Production (behind Traefik)
+
+`docker-compose.yml` expects the shared Traefik stack from
+`../traefik-optimal` to be running on the same host. That stack creates the
+external `reverse-proxy` network, terminates TLS with Let's Encrypt, and
+provides the `secure-headers`, `compress` and `rate-limit` middlewares used
+here.
+
+1. Point a DNS A/AAAA record for the API hostname at the server.
+2. Set `PETROAPI_HOST` in `.env` (required). If the Traefik network isn't
+   named `reverse-proxy`, also set `PROXY_NETWORK`.
+3. `docker compose up -d --build`
+
+Only `petroapi` joins the proxy network. The database and backup service sit
+on an internal network with no host ports and no outbound access. uvicorn is
+told to trust `X-Forwarded-*` headers (`FORWARDED_ALLOW_IPS=*`), which is
+safe because the API is reachable only through Traefik.
 
 ## Create venv
 ```
@@ -48,7 +82,7 @@ uv run uvicorn petroapi:app --reload
 
 ## API Docs
 
-http://localhost:8000/docs
+http://localhost:8000/docs (local), `https://$PETROAPI_HOST/docs` (production)
 
 ## Backups
 
@@ -84,14 +118,35 @@ Run it with no argument to list the available dumps.
 
 ### Bootstrapping a new deployment from an existing backup
 
-If `./dumps/recent/` already has a dump when `petrodb` starts against a
-**fresh, empty** data directory (e.g. first deploy on a new host), it
-restores that most recent dump automatically before the database comes up
+If `./dumps/` already has a dump when `petrodb` starts against a
+**fresh, empty** data directory (e.g. first deploy on a new host, or after
+emptying `./postgres-data`), it restores the newest dump across all tiers
+(`recent`, `last_week`, `last_month`, `last_year`, ordered by the timestamp in
+the filename) automatically before the database comes up
 (`backup/restore-on-init.sh`, wired in via the official Postgres image's
 `docker-entrypoint-initdb.d` mechanism). This only ever runs on that
 first-time initialization — an existing, already-initialized `postgres-data`
 volume is never touched by it, so it's safe to leave in place permanently.
 If no backup exists yet, the database just starts empty as before.
+
+Options (set in `.env`):
+
+- `RESTORE_DUMP` — restore a specific dump instead of the newest, as a path
+  relative to `./dumps` (e.g. `last_month/petrodb_20260101_030000.dump`).
+- `RESTORE_ON_INIT=false` — skip the restore and start with an empty database.
+
+The restore runs in a single transaction (`--single-transaction
+--exit-on-error`), so it either fully succeeds or leaves nothing behind. If it
+fails, a `RESTORE_FAILED` marker is written into the data directory: the
+`petrodb` healthcheck then stays unhealthy, so `petroapi` and `petrodb-backup`
+never start against an empty database (which would otherwise start
+overwriting/pruning your good dumps). To recover, fix the cause (or point
+`RESTORE_DUMP` at another dump), then:
+```
+docker compose down
+rm -rf ./postgres-data/*
+docker compose up -d
+```
 
 Backups currently reuse the app's own database role (`DBUSER`/`DBPASSWORD`);
 a dedicated read-only role for the backup job would be a reasonable future

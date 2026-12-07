@@ -8,11 +8,11 @@ services:
       POSTGRES_PASSWORD: ${DBPASSWORD}
       PGDATA: /data/postgres
       POSTGRES_DB: ${DBNAME}
+      RESTORE_ON_INIT: ${RESTORE_ON_INIT:-true}
+      RESTORE_DUMP: ${RESTORE_DUMP:-}
     user: 1000:1000
     security_opt:
       - no-new-privileges:true
-    ports:
-      - "127.0.0.1:5432:5432"
     networks:
       - petrodb_net
     restart: unless-stopped
@@ -21,7 +21,10 @@ services:
       - ./backup/restore-on-init.sh:/docker-entrypoint-initdb.d/restore-on-init.sh:ro
       - ./dumps:/dumps:ro
     healthcheck:
-      test: [ "CMD", "pg_isready", "-q", "-d", "petrodb", "-U", "${DBUSER}" ]
+      # Stays unhealthy after a failed restore-on-init, so petroapi and
+      # petrodb-backup (depends_on: service_healthy) never start against an
+      # empty database.
+      test: [ "CMD-SHELL", "test ! -f \"$$PGDATA/RESTORE_FAILED\" && pg_isready -q -d \"$$POSTGRES_DB\" -U \"$$POSTGRES_USER\"" ]
       interval: 15s
       timeout: 10s
       retries: 3
@@ -52,8 +55,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    ports:
-      - "8000:8080"
     networks:
       - petrodb_net
     restart: unless-stopped
