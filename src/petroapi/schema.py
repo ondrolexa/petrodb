@@ -5,6 +5,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 # Numbers (including numeric strings) become floats, any other text is kept as is
 Value = Annotated[float | str, Field(union_mode="left_to_right")]
 
+# Names and labels are String(32) columns
+Name = Annotated[str, Field(max_length=32)]
+
 
 class UserCreateSchema(BaseModel):
     model_config = ConfigDict(
@@ -18,7 +21,7 @@ class UserCreateSchema(BaseModel):
         },
     )
 
-    username: str
+    username: Name
     email: EmailStr
     password: str = Field(min_length=12)
 
@@ -53,8 +56,8 @@ class ProjectCreateSchema(BaseModel):
         },
     )
 
-    name: str
-    description: str | None = None
+    name: Name
+    description: str = ""
 
 
 class ProjectSchema(BaseModel):
@@ -76,8 +79,8 @@ class SampleCreateSchema(BaseModel):
         },
     )
 
-    name: str
-    description: str | None = None
+    name: Name
+    description: str = ""
 
 
 class SampleSchema(BaseModel):
@@ -107,7 +110,7 @@ class SpotCreateSchema(BaseModel):
         },
     )
 
-    label: str
+    label: Name
     mineral: str | None = None
     values: dict[str, Value]
 
@@ -142,7 +145,7 @@ class AreaCreateSchema(BaseModel):
         },
     )
 
-    label: str
+    label: Name
     values: dict[str, Value]
 
 
@@ -160,8 +163,8 @@ class ProfileCreateSchema(BaseModel):
         json_schema_extra={"example": {"label": "profile-1", "mineral": "Grt"}},
     )
 
-    label: str
-    mineral: str | None = None
+    label: Name
+    mineral: str
 
 
 class ProfileSchema(BaseModel):
