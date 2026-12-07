@@ -17,6 +17,3 @@ postgres-data*
 
 # database dumps/backups
 dumps/
-
-# uv lock file
-uv.lock

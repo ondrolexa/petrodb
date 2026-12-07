@@ -20,9 +20,7 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        return (
-            f"postgresql://{self.dbuser}:{self.dbpassword}@{self.dbhost}/{self.dbname}"
-        )
+        return f"postgresql+psycopg2://{self.dbuser}:{self.dbpassword}@{self.dbhost}/{self.dbname}"
 
 
 @lru_cache
