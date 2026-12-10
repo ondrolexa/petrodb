@@ -73,7 +73,7 @@ def test_search_by_query_finds_names_with_slashes(alice, bob):
 # collection, key, taken key, new key
 BATCHES = [
     ("spots", "label", "g1", "g2"),
-    ("areas", "label", "a1", "a2"),
+    ("bulks", "label", "a1", "a2"),
     ("profilespots", "index", 0, 1),
 ]
 

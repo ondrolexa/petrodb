@@ -92,8 +92,11 @@ accounts.
 ## Provenance and units
 Every record notes when and by whom it was made. An analytical session
 (`/api/session/{project_id}`) holds the date, method, instrument and analyst,
-and the units, detection limits and methods of measured columns; spots, areas
-and profiles can point to one and override columns in their `meta`.
+and the units, detection limits and methods of measured columns; spots, bulk
+analyses and profiles can point to one and override columns in their `meta`.
+Give the session's `method` as `EMPA`, `SEM` or `XRF` to tell how its analyses
+were made. Bulk analyses (`/api/bulk/...`) were called areas before; the
+`/api/area` routes are gone, and existing records are renamed on upgrade.
 
 ## Minerals, positions and samples
 Minerals are stored as IMA symbols (Warr 2021): a name, symbol or

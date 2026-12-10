@@ -8,12 +8,14 @@ from sqlalchemy import create_engine, inspect, text
 from alembic import command
 
 CONSTRAINTS = {
-    "areas": ["sample_id", "label"],
+    "bulks": ["sample_id", "label"],
     "profiles": ["sample_id", "label"],
     "profilespots": ["profile_id", "index"],
     "samples": ["project_id", "name"],
     "spots": ["sample_id", "label"],
 }
+# what tables were called before they were renamed
+OLD_NAMES = {"bulks": "areas"}
 
 
 @pytest.fixture
@@ -48,6 +50,7 @@ def test_database_that_predates_alembic(scratch):
     command.upgrade(config, "a2a17f918abd")
     with scratch.begin() as connection:
         for table, columns in CONSTRAINTS.items():
+            table = OLD_NAMES.get(table, table)
             name = f"{table}_{'_'.join(columns)}_key"
             connection.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT {name}"))
         connection.execute(text("ALTER TABLE users DROP COLUMN is_admin"))
@@ -108,3 +111,41 @@ def test_roles_migration_keeps_members_able_to_do_everything(scratch):
         # "Gt" meant garnet; "Bi" is bismuth by its symbol; typos are kept
         assert minerals.all() == ["Grt", "Grt", "Bi", "stuff", None, "granet"]
         assert connection.scalar(text("SELECT mineral FROM profiles")) == "Bt"
+
+
+def test_areas_become_bulks_with_their_data(scratch):
+    config = Config(ALEMBIC_INI)
+    command.upgrade(config, "e4f5a6b7c8d9")
+    with scratch.begin() as connection:
+        for statement in (
+            "INSERT INTO projects (id, name, description) VALUES (1, 'P', '')",
+            "INSERT INTO samples (id, project_id, name, description)"
+            " VALUES (1, 1, 'S', '')",
+            "INSERT INTO analytical_sessions (id, project_id, name, method)"
+            " VALUES (1, 1, 'run', 'XRF')",
+            "INSERT INTO areas (sample_id, label, values, session_id)"
+            """ VALUES (1, 'a', '{"SiO2": 1}', 1)""",
+        ):
+            connection.execute(text(statement))
+
+    command.upgrade(config, "head")
+
+    with scratch.begin() as connection:
+        old = connection.execute(
+            text("SELECT id, label, values, session_id FROM bulks")
+        ).one()
+        assert tuple(old) == (1, "a", {"SiO2": 1}, 1)
+        # the renamed sequence goes on where it was
+        new = connection.scalar(
+            text(
+                "INSERT INTO bulks (sample_id, label, values)"
+                " VALUES (1, 'b', '{}') RETURNING id"
+            )
+        )
+        assert new == 2
+
+    inspector = inspect(scratch)
+    names = [inspector.get_pk_constraint("bulks")["name"]]
+    names += [fk["name"] for fk in inspector.get_foreign_keys("bulks")]
+    names += [i["name"] for i in inspector.get_indexes("bulks")]
+    assert not [name for name in names if "area" in name], names

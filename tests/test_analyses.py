@@ -1,4 +1,4 @@
-"""Spots, areas, profiles and profile spots."""
+"""Spots, bulks, profiles and profile spots."""
 
 import pytest
 from conftest import create
@@ -6,7 +6,7 @@ from conftest import create
 # kind: (collection, key field, body without the key)
 KINDS = {
     "spot": ("spots", "label", {"mineral": "Grt", "values": {"SiO2": 1.0}}),
-    "area": ("areas", "label", {"values": {"SiO2": 1.0}}),
+    "bulk": ("bulks", "label", {"values": {"SiO2": 1.0}}),
     "profilespot": ("profilespots", "index", {"values": {"SiO2": 1.0}}),
 }
 
@@ -23,7 +23,7 @@ def records(request, alice, ids):
         one = f"/api/{kind}/{parent}"
         many = f"/api/{collection}/{parent}"
         existing = ids[f"{kind}_id"]
-        taken = {"spot": "g1", "area": "a1", "profilespot": 0}[kind]
+        taken = {"spot": "g1", "bulk": "a1", "profilespot": 0}[kind]
 
         def body(self, number, **changes):
             name = number if key == "index" else f"n{number}"

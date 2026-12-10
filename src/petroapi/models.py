@@ -149,8 +149,8 @@ class Spot(Position, Provenance, Base):
     sample: Mapped["Sample"] = relationship(back_populates="spots")
 
 
-class Area(Provenance, Base):
-    __tablename__ = "areas"
+class Bulk(Provenance, Base):
+    __tablename__ = "bulks"
     __table_args__ = (UniqueConstraint("sample_id", "label"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -161,7 +161,7 @@ class Area(Provenance, Base):
     values: Mapped[dict[str, float | str]] = mapped_column(JSONB, nullable=False)
     meta: Mapped[dict | None] = meta_column()
     session_id: Mapped[int | None] = session_column()
-    sample: Mapped["Sample"] = relationship(back_populates="areas")
+    sample: Mapped["Sample"] = relationship(back_populates="bulks")
 
 
 class ProfileSpot(Position, Provenance, Base):
@@ -214,7 +214,7 @@ class Sample(Provenance, Base):
     spots: Mapped[list[Spot]] = relationship(
         back_populates="sample", cascade="all, delete"
     )
-    areas: Mapped[list[Area]] = relationship(
+    bulks: Mapped[list[Bulk]] = relationship(
         back_populates="sample", cascade="all, delete"
     )
     profiles: Mapped[list[Profile]] = relationship(

@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from petroapi.config import init_db
 from petroapi.routers.analyses import router as analyses_router
-from petroapi.routers.areas import router as areas_router
+from petroapi.routers.bulks import router as bulks_router
 from petroapi.routers.profiles import router as profiles_router
 from petroapi.routers.profilespots import router as profilespots_router
 from petroapi.routers.projects import router as projects_router
@@ -49,8 +49,8 @@ tags_metadata = [
         "description": "Manage spots",
     },
     {
-        "name": "Areas",
-        "description": "Manage areas",
+        "name": "Bulks",
+        "description": "Manage bulks",
     },
     {
         "name": "Profiles",
@@ -113,7 +113,7 @@ app.include_router(projects_router, prefix="/api", tags=["Projects"])
 app.include_router(sessions_router, prefix="/api", tags=["Sessions"])
 app.include_router(samples_router, prefix="/api", tags=["Samples"])
 app.include_router(spots_router, prefix="/api", tags=["Spots"])
-app.include_router(areas_router, prefix="/api", tags=["Areas"])
+app.include_router(bulks_router, prefix="/api", tags=["Bulks"])
 app.include_router(profiles_router, prefix="/api", tags=["Profiles"])
 app.include_router(profilespots_router, prefix="/api", tags=["Profile spots"])
 app.include_router(analyses_router, prefix="/api", tags=["Analyses"])

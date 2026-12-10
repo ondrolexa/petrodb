@@ -130,7 +130,7 @@ def ids(alice):
         f"/api/spot/{base}",
         {"label": "g1", "mineral": "Grt", "values": values},
     )["id"]
-    area = create(alice, f"/api/area/{base}", {"label": "a1", "values": values})["id"]
+    bulk = create(alice, f"/api/bulk/{base}", {"label": "a1", "values": values})["id"]
     profile = create(alice, f"/api/profile/{base}", {"label": "p1", "mineral": "Grt"})[
         "id"
     ]
@@ -141,7 +141,7 @@ def ids(alice):
         "project_id": project,
         "sample_id": sample,
         "spot_id": spot,
-        "area_id": area,
+        "bulk_id": bulk,
         "profile_id": profile,
         "profilespot_id": profilespot,
         "session_id": session,

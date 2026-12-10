@@ -57,7 +57,7 @@ def test_records_keep_session_and_meta(alice, ids, base):
     meta = {"units": {"Cr": "ppm"}, "detection_limits": {"Cr": 5.0}, "methods": {}}
     body = {"values": {"Cr": 10}, "meta": meta, "session_id": session}
     spot = create(alice, f"/api/spot/{base}", body | {"label": "m1"})
-    (area,) = create(alice, f"/api/areas/{base}", [body | {"label": "m1"}])
+    (bulk,) = create(alice, f"/api/bulks/{base}", [body | {"label": "m1"}])
     profile = create(
         alice,
         f"/api/profile/{base}",
@@ -68,7 +68,7 @@ def test_records_keep_session_and_meta(alice, ids, base):
         f"/api/profilespot/{base}/{profile['id']}",
         {"index": 0, "values": {}, "meta": meta},
     )
-    for record in (spot, area):
+    for record in (spot, bulk):
         assert record["meta"] == meta and record["session_id"] == session
     assert profile["session_id"] == session and point["meta"] == meta
 
@@ -82,7 +82,7 @@ def test_records_keep_session_and_meta(alice, ids, base):
     "kind, collection, body",
     [
         ("spot", "spots", {"label": "z", "values": {}}),
-        ("area", "areas", {"label": "z", "values": {}}),
+        ("bulk", "bulks", {"label": "z", "values": {}}),
         ("profile", None, {"label": "z", "mineral": "Grt"}),
     ],
 )
@@ -113,5 +113,5 @@ def test_records_say_who_made_them_and_when(alice, bob, ids, base):
     assert changed["created_by"] == "bob"
     assert changed["created_at"] == spot["created_at"]
     assert changed["updated_at"] > spot["updated_at"]
-    for url in (project, f"/api/sample/{base}", f"/api/area/{base}/{ids['area_id']}"):
+    for url in (project, f"/api/sample/{base}", f"/api/bulk/{base}/{ids['bulk_id']}"):
         assert alice.get(url).json()["created_by"] == "alice", url

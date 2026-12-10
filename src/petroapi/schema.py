@@ -67,7 +67,7 @@ class SessionCreateSchema(ColumnMetaSchema):
 
     name: Name
     analysis_date: date | None = None
-    method: Name | None = None
+    method: Name | None = Field(None, description="e.g. EMPA, SEM or XRF")
     instrument: str | None = None
     analyst: str | None = None
     comment: str | None = None
@@ -245,7 +245,7 @@ class SpotSchema(ProvenanceSchema):
     z: float | None = None
 
 
-class AreaCreateSchema(BaseModel):
+class BulkCreateSchema(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
         json_schema_extra={
@@ -272,7 +272,7 @@ class AreaCreateSchema(BaseModel):
     session_id: int | None = None
 
 
-class AreaSchema(ProvenanceSchema):
+class BulkSchema(ProvenanceSchema):
     model_config = ConfigDict(from_attributes=True)
 
     id: int

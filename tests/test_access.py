@@ -50,7 +50,7 @@ def test_own_project_gives_no_way_into_another(alice, bob, ids):
         f"/api/sample/{own}/{sample}",
         f"/api/spots/{own}/{sample}",
         f"/api/spot/{own}/{own_sample}/{spot}",
-        f"/api/area/{own}/{own_sample}/{ids['area_id']}",
+        f"/api/bulk/{own}/{own_sample}/{ids['bulk_id']}",
         f"/api/profile/{own}/{own_sample}/{ids['profile_id']}",
         f"/api/search/spot/{own}/{sample}/g1",
     ):

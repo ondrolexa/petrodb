@@ -63,7 +63,7 @@ def test_delete_cascades(alice, ids, engine, level):
     }[level].format(**ids)
     assert alice.delete(url).status_code == 204
     with engine.connect() as connection:
-        tables = ["samples", "spots", "areas", "profiles", "profilespots"]
+        tables = ["samples", "spots", "bulks", "profiles", "profilespots"]
         if level == "project":
             tables.append("analytical_sessions")
         for table in tables:
