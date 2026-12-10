@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, status
 
 from petroapi.deps import DB, ProjectSample, SampleProfile
+from petroapi.minerals import check_minerals
 from petroapi.models import Profile
 from petroapi.schema import ProfileCreateSchema, ProfileSchema
+from petroapi.sessions import check_sessions
 
 router = APIRouter()
 
@@ -11,7 +13,14 @@ router = APIRouter()
 
 # CREATE Sample Profile
 @router.post("/profile/{project_id}/{sample_id}", response_model=ProfileSchema)
-def create_profile(sample: ProjectSample, profile: ProfileCreateSchema, db: DB):
+def create_profile(
+    sample: ProjectSample,
+    profile: ProfileCreateSchema,
+    db: DB,
+    allow_custom_mineral: bool = False,
+):
+    check_sessions(db, sample.project_id, [profile])
+    check_minerals([profile], allow_custom_mineral)
     if (
         db.query(Profile)
         .filter_by(sample_id=sample.id)
@@ -49,7 +58,16 @@ def get_profile(profile: SampleProfile):
     "/profile/{project_id}/{sample_id}/{profile_id}",
     response_model=ProfileSchema,
 )
-def update_profile(profile: SampleProfile, profile_update: ProfileCreateSchema, db: DB):
+def update_profile(
+    profile: SampleProfile,
+    profile_update: ProfileCreateSchema,
+    db: DB,
+    allow_custom_mineral: bool = False,
+):
+    check_sessions(db, profile.sample.project_id, [profile_update])
+    check_minerals(
+        [profile_update], allow_custom_mineral, stored=lambda _: profile.mineral
+    )
     for field, value in profile_update.model_dump(exclude_unset=True).items():
         setattr(profile, field, value)
 

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from petroapi.deps import DB, CurrentUser
+from petroapi.deps import DB, CurrentUser, OwnedProject, ProjectSample
 from petroapi.models import Profile, Project, Sample, Spot
 from petroapi.schema import ProfileSchema, ProjectSchema, SampleSchema, SpotSchema
 
@@ -79,3 +79,37 @@ def get_profile(project_id: int, sample_id: int, label: str, user: CurrentUser, 
             status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found"
         )
     return profile
+
+
+# The routes below take the name as a query parameter, so it may contain "/".
+
+
+def found(record, what: str):
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"{what} not found"
+        )
+    return record
+
+
+@router.get("/search/project", response_model=ProjectSchema)
+def get_project_by_name(name: str, user: CurrentUser, db: DB):
+    return get_project(name, user, db)
+
+
+@router.get("/search/sample/{project_id}", response_model=SampleSchema)
+def get_sample_by_name(project: OwnedProject, name: str, db: DB):
+    sample = db.query(Sample).filter_by(project_id=project.id, name=name).first()
+    return found(sample, "Sample")
+
+
+@router.get("/search/spot/{project_id}/{sample_id}", response_model=SpotSchema)
+def get_spot_by_label(sample: ProjectSample, label: str, db: DB):
+    spot = db.query(Spot).filter_by(sample_id=sample.id, label=label).first()
+    return found(spot, "Spot")
+
+
+@router.get("/search/profile/{project_id}/{sample_id}", response_model=ProfileSchema)
+def get_profile_by_label(sample: ProjectSample, label: str, db: DB):
+    profile = db.query(Profile).filter_by(sample_id=sample.id, label=label).first()
+    return found(profile, "Profile")

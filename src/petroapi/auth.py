@@ -69,8 +69,11 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     user = db.query(User).filter_by(username=username).first()
-    if user is None:
+    if user is None or not user.is_active:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+            headers={"WWW-Authenticate": "Bearer"},
         )
+    db.info["user_id"] = user.id  # recorded on what this request creates
     return user

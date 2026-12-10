@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, status
 
+from petroapi.batch import OnConflict, create_batch
 from petroapi.deps import DB, ProjectSample
 from petroapi.models import Area
 from petroapi.schema import AreaCreateSchema, AreaSchema
+from petroapi.sessions import check_sessions
 
 router = APIRouter()
 
@@ -12,6 +14,7 @@ router = APIRouter()
 # CREATE Sample Area
 @router.post("/area/{project_id}/{sample_id}", response_model=AreaSchema)
 def create_area(sample: ProjectSample, area: AreaCreateSchema, db: DB):
+    check_sessions(db, sample.project_id, [area])
     if (
         db.query(Area)
         .filter_by(sample_id=sample.id)
@@ -32,28 +35,16 @@ def create_area(sample: ProjectSample, area: AreaCreateSchema, db: DB):
 
 # CREATE Sample Areas
 @router.post("/areas/{project_id}/{sample_id}", response_model=list[AreaSchema])
-def create_areas(sample: ProjectSample, areas: list[AreaCreateSchema], db: DB):
-    new_areas = []
-    for area in areas:
-        if (
-            db.query(Area)
-            .filter_by(sample_id=sample.id)
-            .filter_by(label=area.label)
-            .first()
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Area with same label already exists",
-            )
-        new_area = Area(**area.model_dump())
-        sample.areas.append(new_area)
-        new_areas.append(new_area)
-
-    db.add(sample)
-    db.commit()
-    for new_area in new_areas:
-        db.refresh(new_area)
-    return new_areas
+def create_areas(
+    sample: ProjectSample,
+    areas: list[AreaCreateSchema],
+    db: DB,
+    on_conflict: OnConflict = "error",
+):
+    check_sessions(db, sample.project_id, areas)
+    return create_batch(
+        db, Area, AreaSchema, areas, "label", on_conflict, sample_id=sample.id
+    )
 
 
 # READ All Sample Areas
@@ -78,6 +69,7 @@ def get_area(sample: ProjectSample, area_id: int, db: DB):
 def update_area(
     sample: ProjectSample, area_id: int, area_update: AreaCreateSchema, db: DB
 ):
+    check_sessions(db, sample.project_id, [area_update])
     area = db.query(Area).filter_by(sample_id=sample.id, id=area_id).first()
     if area is None:
         raise HTTPException(

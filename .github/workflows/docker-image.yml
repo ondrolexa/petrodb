@@ -1,13 +1,39 @@
-name: Build and push Docker image to dockerhub
+name: Test, then build and push Docker image to dockerhub
 
 on:
   push:
     branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
 
 jobs:
 
+  test:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Check out the repo
+      uses: actions/checkout@v7
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.4.2
+
+    - name: Install dependencies
+      run: uv sync --locked
+
+    # the tests start their own PostgreSQL container
+    - name: Run tests
+      run: uv run pytest
+
   build:
 
+    # only publish an image from main, and only if the tests pass
+    needs: test
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:

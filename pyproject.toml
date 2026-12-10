@@ -32,6 +32,9 @@ build-backend = "uv_build"
 [tool.ruff]
 line-length = 88
 target-version = "py314"
+# a copy of petropandas.ima, kept byte for byte (scripts/sync_ima.py)
+extend-exclude = ["src/petroapi/ima"]
+force-exclude = true
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
@@ -39,5 +42,11 @@ ignore = ["E203", "E501", "E731", "E741", "E743", "F401"]
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
     "ruff>=0.15.22",
+    "testcontainers[postgres]>=4.15.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

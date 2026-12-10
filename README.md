@@ -46,6 +46,13 @@ safe because the API is reachable only through Traefik.
 uv sync
 ```
 
+## Tests
+```
+uv run pytest
+```
+The tests start their own PostgreSQL container, so Docker must be running. They
+do not touch your `.env` database.
+
 ## Database Migrations
 
 Schema changes are managed with [Alembic](https://alembic.sqlalchemy.org/) —
@@ -74,6 +81,46 @@ uv run alembic downgrade -1   # roll back one revision
 The Docker image runs `alembic upgrade head` automatically on container
 start (see `entrypoint.sh`), so no manual step is needed when running via
 `docker-compose.yml`.
+
+## Roles and accounts
+Each project member has a role: a `viewer` reads, an `editor` also changes data,
+and an `owner` also renames or deletes the project and manages its members. New
+members are viewers unless a role is given. Users change their own password and
+email (`/api/user/me`); the administrator resets passwords and deactivates
+accounts.
+
+## Provenance and units
+Every record notes when and by whom it was made. An analytical session
+(`/api/session/{project_id}`) holds the date, method, instrument and analyst,
+and the units, detection limits and methods of measured columns; spots, areas
+and profiles can point to one and override columns in their `meta`.
+
+## Minerals, positions and samples
+Minerals are stored as IMA symbols (Warr 2021): a name, symbol or
+THERMOCALC/MAGEMin code is accepted (`garnet`, `grt` and `g` become `Grt`). A
+symbol typed in its exact case wins (`Sp` is sphalerite, `sp` spinel). An
+unknown name is rejected with `422` and suggestions, unless
+`?allow_custom_mineral=true` is given; typos are never corrected by the server.
+The names come from a copy of `petropandas.ima`; update it with
+`uv run python scripts/sync_ima.py`, never by hand.
+
+Upgrading rewrites the stored names, which cannot be undone. See first what each
+becomes, and take a dump (see "Backups"):
+```
+docker compose pull petroapi
+docker compose run --rm --no-deps --entrypoint python petroapi -m petroapi.mineral_report
+docker compose up -d petroapi
+```
+
+Spots and profile points take stage
+coordinates `x`, `y`, `z` and profile points a `distance`, all in µm. Samples
+take `latitude`, `longitude` (WGS84), `locality`, `lithology` and `igsn`.
+
+## Reading and re-importing
+`GET /api/analyses/{project_id}` returns spots and profile spots together,
+optionally filtered by `sample_id` and `mineral`. Searches also take the name as
+a query parameter (`/api/search/project?name=A/B`). Batch uploads reject
+existing records unless `?on_conflict=skip` or `overwrite` is given.
 
 ## Run API
 ```

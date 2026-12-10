@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
+from petroapi.batch import OnConflict, create_batch
 from petroapi.deps import DB, SampleProfile
 from petroapi.models import ProfileSpot
 from petroapi.schema import ProfileSpotCreateSchema, ProfileSpotSchema
@@ -41,29 +42,20 @@ def create_profilespot(
     response_model=list[ProfileSpotSchema],
 )
 def create_profilespots(
-    profile: SampleProfile, profilespots: list[ProfileSpotCreateSchema], db: DB
+    profile: SampleProfile,
+    profilespots: list[ProfileSpotCreateSchema],
+    db: DB,
+    on_conflict: OnConflict = "error",
 ):
-    new_profilespots = []
-    for profilespot in profilespots:
-        if (
-            db.query(ProfileSpot)
-            .filter_by(profile_id=profile.id)
-            .filter_by(index=profilespot.index)
-            .first()
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Profile spot with same index already exists",
-            )
-        new_profilespot = ProfileSpot(**profilespot.model_dump())
-        profile.spots.append(new_profilespot)
-        new_profilespots.append(new_profilespot)
-
-    db.add(profile)
-    db.commit()
-    for new_profilespot in new_profilespots:
-        db.refresh(new_profilespot)
-    return new_profilespots
+    return create_batch(
+        db,
+        ProfileSpot,
+        ProfileSpotSchema,
+        profilespots,
+        "index",
+        on_conflict,
+        profile_id=profile.id,
+    )
 
 
 # READ All Sample Profile Spots
