@@ -1,6 +1,8 @@
 """Tests run against a throwaway PostgreSQL container (Docker is required)."""
 
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -22,6 +24,8 @@ def pytest_configure(config):
     postgres = PostgresContainer(
         "postgres:18-alpine", username="test", password="test", dbname="test"
     )
+    # as in the compose files
+    postgres.with_command("postgres -c max_locks_per_transaction=256")
     postgres.start()
     config.stash[POSTGRES] = postgres
     os.environ.update(
@@ -34,10 +38,13 @@ def pytest_configure(config):
         DBNAME="test",
         DBUSER="test",
         DBPASSWORD="test",
+        FILES_DIR=tempfile.mkdtemp(prefix="petrodb-test-files-"),
     )
 
 
 def pytest_unconfigure(config):
+    if files := os.environ.get("FILES_DIR"):
+        shutil.rmtree(files, ignore_errors=True)
     if postgres := config.stash.get(POSTGRES, None):
         postgres.stop()
 
@@ -58,6 +65,15 @@ def engine(migrated):
     assert f"{engine.url.host}:{engine.url.port}" == os.environ["DBHOST"]
     with engine.begin() as connection:
         connection.execute(text("TRUNCATE users, projects RESTART IDENTITY CASCADE"))
+        # truncating bypasses the models, which drop the partitions of samples
+        partitions = connection.scalars(
+            text(
+                "SELECT inhrelid::regclass::text FROM pg_inherits"
+                " WHERE inhparent = 'analyses'::regclass"
+            )
+        ).all()
+        for partition in partitions:
+            connection.execute(text(f"DROP TABLE {partition}"))
     return engine
 
 
@@ -88,7 +104,7 @@ def admin(anonymous):
 def make_user(admin):
     def make(username: str) -> TestClient:
         response = admin.post(
-            "/api/user/",
+            "/api/v2/user/",
             json={
                 "username": username,
                 "password": PASSWORD,
@@ -120,29 +136,44 @@ def create(client: TestClient, url: str, body) -> dict:
 @pytest.fixture
 def ids(alice):
     """One record of each kind, all owned by alice."""
-    project = create(alice, "/api/project/", {"name": "P1"})["id"]
-    sample = create(alice, f"/api/sample/{project}", {"name": "S1"})["id"]
+    project = create(alice, "/api/v2/project/", {"name": "P1"})["id"]
+    sample = create(alice, f"/api/v2/sample/{project}", {"name": "S1"})["id"]
     base = f"{project}/{sample}"
     values = {"SiO2": 38.0}
-    session = create(alice, f"/api/session/{project}", {"name": "d1"})["id"]
-    spot = create(
-        alice,
-        f"/api/spot/{base}",
-        {"label": "g1", "mineral": "Grt", "values": values},
-    )["id"]
-    bulk = create(alice, f"/api/bulk/{base}", {"label": "a1", "values": values})["id"]
-    profile = create(alice, f"/api/profile/{base}", {"label": "p1", "mineral": "Grt"})[
+    session = create(alice, f"/api/v2/session/{project}", {"name": "d1"})["id"]
+    grain = create(alice, f"/api/v2/grain/{base}", {"label": "grt1", "mineral": "Grt"})[
         "id"
     ]
-    profilespot = create(
-        alice, f"/api/profilespot/{base}/{profile}", {"index": 0, "values": values}
-    )["id"]
+    profile = create(alice, f"/api/v2/profile/{base}", {"label": "p1"})["id"]
+    spot, bulk, point = create(
+        alice,
+        f"/api/v2/analyses/{base}",
+        [
+            {"kind": "spot", "label": "g1", "mineral": "Grt", "values": values},
+            {"kind": "bulk", "label": "a1", "values": values},
+            {
+                "kind": "profile",
+                "profile_id": profile,
+                "point_index": 0,
+                "mineral": "Grt",
+                "values": values,
+            },
+        ],
+    )
+    upload = alice.post(
+        f"/api/v2/file/{project}",
+        files={"file": ("map.tif", b"pixels", "image/tiff")},
+        data={"kind": "xray_map", "sample_id": sample, "element": "Ca"},
+    )
+    assert upload.status_code == 200, upload.text
     return {
+        "file_id": upload.json()["id"],
         "project_id": project,
         "sample_id": sample,
-        "spot_id": spot,
-        "bulk_id": bulk,
+        "grain_id": grain,
         "profile_id": profile,
-        "profilespot_id": profilespot,
+        "analysis_id": spot["id"],
+        "bulk_id": bulk["id"],
+        "point_id": point["id"],
         "session_id": session,
     }

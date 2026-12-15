@@ -33,12 +33,13 @@ def test_copy_is_current():
 
 def test_mineral_report(alice, ids, capsys):
     base = f"{ids['project_id']}/{ids['sample_id']}"
-    url = f"/api/spot/{base}?allow_custom_mineral=true"
-    create(alice, url, {"label": "s", "mineral": "stuff", "values": {}})
+    url = f"/api/v2/analyses/{base}?allow_custom_mineral=true"
+    body = {"kind": "spot", "label": "s", "mineral": "stuff", "values": {}}
+    create(alice, url, [body])
     from petroapi import mineral_report
 
     mineral_report.main()
     out = capsys.readouterr().out
-    assert "'Grt' (1) -> Grt = Garnet\n" in out
+    assert "'Grt' (2) -> Grt = Garnet\n" in out
     assert "'stuff' (1) -> 'stuff', not a known mineral, kept" in out
     assert mineral_report.describe("gt") == "Grt = Garnet (changed)"

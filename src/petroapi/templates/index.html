@@ -20,7 +20,7 @@
     <h2 class="text-3xl font-semibold mb-4">About the API</h2>
     <p class="text-lg mb-6 leading-relaxed">
       The <strong>PetroDB REST API</strong> provides access to petrological project management and analytical data.
-      It offers endpoints to manage <em>users, projects, samples, analytical spots, bulk analyses, and profiles</em>.
+      It offers endpoints to manage <em>users, projects, samples, analyses, grains, and profiles</em>.
       Authentication is handled via OAuth2 password flow.
     </p>
     <ul class="list-disc pl-6 text-gray-700 mb-8">
@@ -75,18 +75,23 @@ password=your_password
         </div>
 
         <div class="p-6 border rounded-xl shadow-sm hover:shadow-md transition">
-          <h3 class="font-bold text-lg mb-2">Spots</h3>
-          <p class="text-gray-600">Endpoints for analytical spot data management.</p>
+          <h3 class="font-bold text-lg mb-2">Analyses</h3>
+          <p class="text-gray-600">Spots, profile points and bulk analyses, filtered and paged.</p>
         </div>
 
         <div class="p-6 border rounded-xl shadow-sm hover:shadow-md transition">
-          <h3 class="font-bold text-lg mb-2">Bulk analyses</h3>
-          <p class="text-gray-600">Endpoints to store and manage bulk analysis results.</p>
+          <h3 class="font-bold text-lg mb-2">Grains &amp; profiles</h3>
+          <p class="text-gray-600">Textural positions of grains, and traverses across them.</p>
         </div>
 
         <div class="p-6 border rounded-xl shadow-sm hover:shadow-md transition">
-          <h3 class="font-bold text-lg mb-2">Profiles & Profile Spots</h3>
-          <p class="text-gray-600">Profiles represent analytical traverses; profile spots are measured points.</p>
+          <h3 class="font-bold text-lg mb-2">Sessions &amp; imports</h3>
+          <p class="text-gray-600">How analyses were made, and which file they came from.</p>
+        </div>
+
+        <div class="p-6 border rounded-xl shadow-sm hover:shadow-md transition">
+          <h3 class="font-bold text-lg mb-2">Images &amp; maps</h3>
+          <p class="text-gray-600">BSE images, X-ray maps and reports, placed in stage coordinates.</p>
         </div>
 
         <div class="p-6 border rounded-xl shadow-sm hover:shadow-md transition">

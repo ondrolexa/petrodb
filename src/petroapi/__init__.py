@@ -12,14 +12,14 @@ from sqlalchemy.exc import IntegrityError
 
 from petroapi.config import init_db
 from petroapi.routers.analyses import router as analyses_router
-from petroapi.routers.bulks import router as bulks_router
+from petroapi.routers.files import router as files_router
+from petroapi.routers.grains import router as grains_router
+from petroapi.routers.imports import router as imports_router
 from petroapi.routers.profiles import router as profiles_router
-from petroapi.routers.profilespots import router as profilespots_router
 from petroapi.routers.projects import router as projects_router
 from petroapi.routers.samples import router as samples_router
 from petroapi.routers.search import router as search_router
 from petroapi.routers.sessions import router as sessions_router
-from petroapi.routers.spots import router as spots_router
 from petroapi.routers.token import router as token_router
 from petroapi.routers.users import router as users_router
 
@@ -45,24 +45,24 @@ tags_metadata = [
         "description": "Manage samples",
     },
     {
-        "name": "Spots",
-        "description": "Manage spots",
-    },
-    {
-        "name": "Bulks",
-        "description": "Manage bulks",
+        "name": "Grains",
+        "description": "Manage grains and their textural positions",
     },
     {
         "name": "Profiles",
         "description": "Manage profiles",
     },
     {
-        "name": "Profile spots",
-        "description": "Manage profile spots",
+        "name": "Files",
+        "description": "Images, X-ray maps and reports",
+    },
+    {
+        "name": "Imports",
+        "description": "Files the analyses were read from",
     },
     {
         "name": "Analyses",
-        "description": "Spots and profile spots together",
+        "description": "Spots, profile points and bulk analyses",
     },
     {
         "name": "Search",
@@ -108,16 +108,17 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 
 app.include_router(token_router)
-app.include_router(users_router, prefix="/api", tags=["Users"])
-app.include_router(projects_router, prefix="/api", tags=["Projects"])
-app.include_router(sessions_router, prefix="/api", tags=["Sessions"])
-app.include_router(samples_router, prefix="/api", tags=["Samples"])
-app.include_router(spots_router, prefix="/api", tags=["Spots"])
-app.include_router(bulks_router, prefix="/api", tags=["Bulks"])
-app.include_router(profiles_router, prefix="/api", tags=["Profiles"])
-app.include_router(profilespots_router, prefix="/api", tags=["Profile spots"])
-app.include_router(analyses_router, prefix="/api", tags=["Analyses"])
-app.include_router(search_router, prefix="/api", tags=["Search"])
+API = "/api/v2"
+app.include_router(users_router, prefix=API, tags=["Users"])
+app.include_router(projects_router, prefix=API, tags=["Projects"])
+app.include_router(sessions_router, prefix=API, tags=["Sessions"])
+app.include_router(samples_router, prefix=API, tags=["Samples"])
+app.include_router(grains_router, prefix=API, tags=["Grains"])
+app.include_router(profiles_router, prefix=API, tags=["Profiles"])
+app.include_router(imports_router, prefix=API, tags=["Imports"])
+app.include_router(files_router, prefix=API, tags=["Files"])
+app.include_router(analyses_router, prefix=API, tags=["Analyses"])
+app.include_router(search_router, prefix=API, tags=["Search"])
 
 
 @app.get("/", include_in_schema=False)

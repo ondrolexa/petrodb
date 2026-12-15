@@ -3,6 +3,9 @@ services:
   petrodb:
     container_name: petrodb_postgres
     image: postgres:18-alpine
+    # analyses has a partition per sample, and a query over a project locks
+    # each one it reads, with its indexes
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
     environment:
       POSTGRES_USER: ${DBUSER}
       POSTGRES_PASSWORD: ${DBPASSWORD}
@@ -35,6 +38,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # owns ./files on the host, as the database and backup services own theirs
+    user: 1000:1000
+    volumes:
+      - ./files:/data/files
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
@@ -42,6 +49,9 @@ services:
       ALGORITHM: ${ALGORITHM}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES}
       DBHOST: petrodb
+      FILES_DIR: /data/files
+      # large uploads are spooled here, not to the tmpfs in memory
+      TMPDIR: /data/files
       DBNAME: ${DBNAME}
       DBUSER: ${DBUSER}
       DBPASSWORD: ${DBPASSWORD}
@@ -81,6 +91,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./dumps:/dumps
+      - ./files:/files:ro
     healthcheck:
       test: [ "CMD", "pgrep", "crond" ]
       interval: 30s

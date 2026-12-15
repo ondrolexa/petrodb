@@ -19,9 +19,9 @@ def base(ids):
 
 
 def test_sample_information(alice, ids):
-    sample = create(alice, f"/api/sample/{ids['project_id']}", SAMPLE)
+    sample = create(alice, f"/api/v2/sample/{ids['project_id']}", SAMPLE)
     assert sample | SAMPLE == sample
-    url = f"/api/sample/{ids['project_id']}/{sample['id']}"
+    url = f"/api/v2/sample/{ids['project_id']}/{sample['id']}"
     changed = alice.put(url, json={"name": "S2", "lithology": "mylonite"}).json()
     assert changed["lithology"] == "mylonite" and changed["locality"] == "Mnich"
 
@@ -30,27 +30,36 @@ def test_sample_information(alice, ids):
     "change", [{"latitude": 91}, {"longitude": -181}, {"igsn": "x" * 65}]
 )
 def test_sample_information_validation(alice, ids, change):
-    url = f"/api/sample/{ids['project_id']}"
+    url = f"/api/v2/sample/{ids['project_id']}"
     assert alice.post(url, json=SAMPLE | change).status_code == 422
+
+
+def spot(label="m", **fields) -> dict:
+    return {"kind": "spot", "label": label, "values": {}} | fields
+
+
+def post(client, base, *items, **params):
+    return client.post(f"/api/v2/analyses/{base}", json=list(items), params=params)
 
 
 def test_positions(alice, ids, base):
     position = {"x": -1200.5, "y": 0.0, "z": 3.0}
-    spot = create(alice, f"/api/spot/{base}", {"label": "p", "values": {}} | position)
-    assert spot | position == spot
-    point = create(
-        alice,
-        f"/api/profilespot/{base}/{ids['profile_id']}",
-        {"index": 1, "values": {}, "distance": 12.5} | position,
-    )
-    assert point | position == point and point["distance"] == 12.5
+    (record,) = post(alice, base, spot(**position)).json()
+    assert record | position == record
+    point = {
+        "kind": "profile",
+        "profile_id": ids["profile_id"],
+        "point_index": 1,
+        "distance": 12.5,
+        "values": {},
+    } | position
+    (record,) = post(alice, base, point).json()
+    assert record | position == record and record["distance"] == 12.5
 
 
 @pytest.mark.parametrize("position", [{"x": "nan"}, {"distance": -1}])
-def test_position_validation(alice, ids, base, position):
-    url = f"/api/profilespot/{base}/{ids['profile_id']}"
-    body = {"index": 1, "values": {}} | position
-    assert alice.post(url, json=body).status_code == 422
+def test_position_validation(alice, base, position):
+    assert post(alice, base, spot(**position)).status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -67,69 +76,72 @@ def test_position_validation(alice, ids, base, position):
     ],
 )
 def test_mineral_names(alice, base, typed, stored):
-    body = {"label": "m", "mineral": typed, "values": {}}
-    assert create(alice, f"/api/spot/{base}", body)["mineral"] == stored
+    (record,) = post(alice, base, spot(mineral=typed)).json()
+    assert record["mineral"] == stored
 
 
-def test_minerals_in_profiles_and_filters(alice, base):
-    body = {"label": "m", "mineral": "plagioclase"}
-    assert create(alice, f"/api/profile/{base}", body)["mineral"] == "Pl"
+def test_minerals_in_profiles_and_filters(alice, ids, base):
+    profile = f"/api/v2/profile/{base}/{ids['profile_id']}"
+    point = {"kind": "profile", "profile_id": ids["profile_id"], "point_index": 1}
+    post(alice, base, point | {"mineral": "plagioclase", "values": {}})
+    assert alice.get(profile).json()["minerals"] == ["Grt", "Pl"]
+    url = f"/api/v2/analyses/{ids['project_id']}"
     for name in ("Grt", "garnet", "grt"):
-        assert alice.get(f"/api/spots/{base}/{name}").status_code == 200, name
+        found = alice.get(url, params={"mineral": name}).json()["items"]
+        assert [a["mineral"] for a in found] == ["Grt", "Grt"], name
 
 
 def test_unknown_mineral_is_rejected(alice, base):
-    body = {"label": "m", "mineral": "granet", "values": {}}
-    for url in (f"/api/spot/{base}", f"/api/profile/{base}"):
-        response = alice.post(url, json=body)
-        assert response.status_code == 422, url
+    body = {"label": "m", "mineral": "granet"}
+    for response in (
+        post(alice, base, spot(mineral="granet")),
+        alice.post(f"/api/v2/grain/{base}", json=body),
+    ):
+        assert response.status_code == 422
         assert "Did you mean Garnet" in response.json()["detail"]
 
 
 def test_custom_mineral_is_stored_when_asked(alice, base):
-    body = {"label": "m", "mineral": " Stuff ", "values": {}}
-    for kind in ("spot", "profile"):
-        url = f"/api/{kind}/{base}?allow_custom_mineral=true"
-        assert create(alice, url, body)["mineral"] == "Stuff"
+    (record,) = post(
+        alice, base, spot(mineral=" Stuff "), allow_custom_mineral=True
+    ).json()
+    assert record["mineral"] == "Stuff"
+    grain = create(
+        alice,
+        f"/api/v2/grain/{base}?allow_custom_mineral=true",
+        {"label": "m", "mineral": "Stuff"},
+    )
+    assert grain["mineral"] == "Stuff"
 
 
-def test_batch_with_unknown_mineral_writes_nothing(alice, base):
-    spots = [
-        {"label": "a", "mineral": "garnet", "values": {}},
-        {"label": "b", "mineral": "stuff", "values": {}},
-        {"label": "c", "mineral": "thing", "values": {}},
+def test_batch_with_unknown_mineral_writes_nothing(alice, ids, base):
+    items = [
+        spot("a", mineral="garnet"),
+        spot("b", mineral="stuff"),
+        spot("c", mineral="thing"),
     ]
-    response = alice.post(f"/api/spots/{base}", json=spots)
+    response = post(alice, base, *items)
     assert response.status_code == 422
     assert "'stuff'" in response.json()["detail"]
     assert "'thing'" in response.json()["detail"]
-    assert [s["label"] for s in alice.get(f"/api/spots/{base}").json()] == ["g1"]
-    url = f"/api/spots/{base}?allow_custom_mineral=true"
-    assert [s["mineral"] for s in create(alice, url, spots)] == [
-        "Grt",
-        "stuff",
-        "thing",
-    ]
+    url = f"/api/v2/analyses/{ids['project_id']}?kind=spot"
+    assert [s["label"] for s in alice.get(url).json()["items"]] == ["g1"]
+    written = post(alice, base, *items, allow_custom_mineral=True).json()
+    assert [s["mineral"] for s in written] == ["Grt", "stuff", "thing"]
 
 
 def test_old_custom_mineral_stays_editable(alice, base):
-    body = {"label": "m", "mineral": "stuff", "values": {}}
-    spot = create(alice, f"/api/spot/{base}?allow_custom_mineral=true", body)
-    url = f"/api/spot/{base}/{spot['id']}"
-    changed = alice.put(url, json=body | {"values": {"SiO2": 1}})
+    (record,) = post(
+        alice, base, spot(mineral="stuff"), allow_custom_mineral=True
+    ).json()
+    url = f"/api/v2/analysis/{base}/{record['id']}"
+    body = {"mineral": "stuff", "values": {"SiO2": 1}}
+    changed = alice.patch(url, json=body)
     assert changed.status_code == 200, changed.text
-    assert alice.put(url, json=body | {"mineral": "other"}).status_code == 422
-    assert alice.put(url, json=body | {"mineral": "bi"}).json()["mineral"] == "Bt"
+    assert alice.patch(url, json={"mineral": "other"}).status_code == 422
+    assert alice.patch(url, json={"mineral": "bi"}).json()["mineral"] == "Bt"
     # batches: only what is written is checked
-    old = {"label": "o", "mineral": "stuff", "values": {}}
-    create(alice, f"/api/spot/{base}?allow_custom_mineral=true", old)
+    post(alice, base, spot("o", mineral="stuff"), allow_custom_mineral=True)
     for mode in ("overwrite", "skip"):
-        response = alice.post(f"/api/spots/{base}?on_conflict={mode}", json=[old])
+        response = post(alice, base, spot("o", mineral="stuff"), on_conflict=mode)
         assert response.status_code == 200, response.text
-
-
-def test_profile_mineral_change_is_checked(alice, ids, base):
-    url = f"/api/profile/{base}/{ids['profile_id']}"
-    body = {"label": "p1", "mineral": "stuff"}
-    assert alice.put(url, json=body).status_code == 422
-    assert alice.put(url, json=body | {"mineral": "g"}).json()["mineral"] == "Grt"

@@ -1,8 +1,9 @@
 from fastapi import APIRouter, HTTPException, status
 
 from petroapi.deps import DB, CurrentUser, OwnedProject, ProjectSample
-from petroapi.models import Profile, Project, Sample, Spot
-from petroapi.schema import ProfileSchema, ProjectSchema, SampleSchema, SpotSchema
+from petroapi.models import Profile, Project, Sample
+from petroapi.profiles import read_profiles
+from petroapi.schema import ProfileSchema, ProjectSchema, SampleSchema
 
 router = APIRouter()
 
@@ -41,25 +42,6 @@ def get_sample(project_id: int, sample_name: str, user: CurrentUser, db: DB):
     return sample
 
 
-@router.get("/search/spot/{project_id}/{sample_id}/{label}", response_model=SpotSchema)
-def get_spot(project_id: int, sample_id: int, label: str, user: CurrentUser, db: DB):
-    spot = (
-        db.query(Spot)
-        .join(Sample)
-        .join(Project)
-        .where(Project.users.any(id=user.id))
-        .filter(Project.id == project_id)
-        .filter(Sample.id == sample_id)
-        .filter(Spot.label == label)
-        .first()
-    )
-    if spot is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Spot not found"
-        )
-    return spot
-
-
 @router.get(
     "/search/profile/{project_id}/{sample_id}/{label}", response_model=ProfileSchema
 )
@@ -78,7 +60,7 @@ def get_profile(project_id: int, sample_id: int, label: str, user: CurrentUser, 
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found"
         )
-    return profile
+    return read_profiles(db, [profile])[0]
 
 
 # The routes below take the name as a query parameter, so it may contain "/".
@@ -103,13 +85,7 @@ def get_sample_by_name(project: OwnedProject, name: str, db: DB):
     return found(sample, "Sample")
 
 
-@router.get("/search/spot/{project_id}/{sample_id}", response_model=SpotSchema)
-def get_spot_by_label(sample: ProjectSample, label: str, db: DB):
-    spot = db.query(Spot).filter_by(sample_id=sample.id, label=label).first()
-    return found(spot, "Spot")
-
-
 @router.get("/search/profile/{project_id}/{sample_id}", response_model=ProfileSchema)
 def get_profile_by_label(sample: ProjectSample, label: str, db: DB):
     profile = db.query(Profile).filter_by(sample_id=sample.id, label=label).first()
-    return found(profile, "Profile")
+    return read_profiles(db, [found(profile, "Profile")])[0]

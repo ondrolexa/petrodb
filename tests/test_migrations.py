@@ -14,6 +14,7 @@ CONSTRAINTS = {
     "samples": ["project_id", "name"],
     "spots": ["sample_id", "label"],
 }
+LEGACY_TABLES = {"bulks", "profilespots", "spots"}
 # what tables were called before they were renamed
 OLD_NAMES = {"bulks": "areas"}
 
@@ -66,6 +67,8 @@ def test_database_that_predates_alembic(scratch):
 
     inspector = inspect(scratch)
     for table, columns in CONSTRAINTS.items():
+        if table in LEGACY_TABLES:
+            table = f"legacy_{table}"
         unique = inspector.get_unique_constraints(table)
         assert [c["column_names"] for c in unique] == [columns], table
     with scratch.connect() as connection:
@@ -103,14 +106,16 @@ def test_roles_migration_keeps_members_able_to_do_everything(scratch):
         # old records survive, without an invented time or author
         spot = connection.execute(
             text(
-                "SELECT values, created_at, created_by_id, meta FROM spots WHERE id = 1"
+                "SELECT values, created_at, created_by_id, overrides FROM analyses"
+                " WHERE extra->>'legacy' = 'spot:1'"
             )
         ).one()
         assert tuple(spot) == ({"SiO2": 1}, None, None, None)
-        minerals = connection.scalars(text("SELECT mineral FROM spots ORDER BY id"))
+        minerals = connection.scalars(text("SELECT mineral FROM analyses ORDER BY id"))
         # "Gt" meant garnet; "Bi" is bismuth by its symbol; typos are kept
         assert minerals.all() == ["Grt", "Grt", "Bi", "stuff", None, "granet"]
-        assert connection.scalar(text("SELECT mineral FROM profiles")) == "Bt"
+        mineral = connection.scalar(text("SELECT legacy_mineral FROM profiles"))
+        assert mineral == "Bt"
 
 
 def test_areas_become_bulks_with_their_data(scratch):
@@ -128,7 +133,7 @@ def test_areas_become_bulks_with_their_data(scratch):
         ):
             connection.execute(text(statement))
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "f5a6b7c8d9e0")
 
     with scratch.begin() as connection:
         old = connection.execute(
@@ -149,3 +154,108 @@ def test_areas_become_bulks_with_their_data(scratch):
     names += [fk["name"] for fk in inspector.get_foreign_keys("bulks")]
     names += [i["name"] for i in inspector.get_indexes("bulks")]
     assert not [name for name in names if "area" in name], names
+
+
+OLD_DATA = (
+    "INSERT INTO projects (id, name, description) VALUES (1, 'P', '')",
+    "INSERT INTO samples (id, project_id, name, description)"
+    " VALUES (1, 1, 'S1', ''), (2, 1, 'S2', '')",
+    "INSERT INTO analytical_sessions (id, project_id, name, method, units,"
+    " detection_limits)"
+    """ VALUES (1, 1, 'run', 'epma', '{"SiO2": "wt%", "Cr": "ppm"}',"""
+    """ '{"Cr": 120}'), (2, 1, 'other', 'Raman', NULL, NULL)""",
+    "INSERT INTO spots (sample_id, label, mineral, values, session_id) VALUES"
+    """ (1, 'a', 'Bt', '{"SiO2": 38, "Total": 96.5, "No.": 7, "index": 3,"""
+    """ "Position": "Inclusion in kyanite", "Notes": "near rim"}', 1),"""
+    """ (1, 'b', 'Bt', '{"BaO": "<0.02", "F": "n.d.", "Comment": " c ","""
+    """ "Position": "Inclusion in kyanite"}', NULL),"""
+    """ (2, 'a', 'Pl', '{"CaO": "12.5", "Position": "Matrix"}', NULL)""",
+    "INSERT INTO bulks (sample_id, label, values)"
+    """ VALUES (1, 'a', '{"SiO2": 50}')""",
+    "INSERT INTO profiles (id, sample_id, label, mineral, session_id)"
+    " VALUES (1, 2, 'p', 'Grt', 1)",
+    "INSERT INTO profilespots (profile_id, index, distance, values)"
+    """ VALUES (1, 0, 0, '{"MgO": 3, "Comment": "Line 001"}'),"""
+    """ (1, 1, 2.5, '{"MgO": 4}')""",
+)
+
+
+def test_analyses_migration_keeps_everything(scratch):
+    config = Config(ALEMBIC_INI)
+    command.upgrade(config, "f5a6b7c8d9e0")
+    with scratch.begin() as connection:
+        for statement in OLD_DATA:
+            connection.execute(text(statement))
+
+    command.upgrade(config, "head")
+    command.check(config)
+
+    with scratch.connect() as connection:
+        rows = connection.execute(
+            text("SELECT * FROM analyses ORDER BY sample_id, id")
+        ).mappings()
+        rows = {r["extra"]["legacy"]: r for r in rows}
+        grains = connection.execute(text("SELECT * FROM grains ORDER BY id")).mappings()
+        grains = list(grains)
+        channels = connection.execute(
+            text(
+                "SELECT name, unit, detection_limit FROM session_channels ORDER BY name"
+            )
+        ).all()
+        sessions = connection.execute(
+            text("SELECT method, conditions FROM analytical_sessions ORDER BY id")
+        ).all()
+
+    assert len(rows) == 6
+    first, second, bulk, _, point, _ = rows.values()
+    assert first["values"] == {"SiO2": 38}
+    assert (first["point_no"], first["reported_total"]) == (7, 96.5)
+    assert first["comment"] == "near rim" and first["extra"]["index"] == 3
+    assert second["values"] == {} and second["below_dl"] == {"BaO": 0.02}
+    assert second["extra"]["F"] == "n.d." and second["comment"] == "c"
+    assert bulk["kind"] == "bulk" and bulk["values"] == {"SiO2": 50}
+    assert point["kind"] == "profile" and point["sample_id"] == 2
+    assert (point["mineral"], point["session_id"]) == ("Grt", 1)
+    assert (point["point_index"], point["distance"]) == (0, 0)
+    assert point["comment"] == "Line 001"
+
+    # one placeholder grain for each sample, mineral and position
+    assert [(g["sample_id"], g["mineral"], g["setting"]) for g in grains] == [
+        (1, "Bt", "inclusion"),
+        (2, "Pl", "matrix"),
+    ]
+    assert grains[0]["host_mineral"] == "Ky"
+    assert first["grain_id"] == second["grain_id"] == grains[0]["id"]
+
+    assert [tuple(c) for c in channels] == [("Cr", "ppm", 120), ("SiO2", "wt%", None)]
+    assert [tuple(s) for s in sessions] == [
+        ("EMPA", {}),
+        ("other", {"method": "Raman"}),
+    ]
+
+    command.downgrade(config, "f5a6b7c8d9e0")
+    with scratch.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM spots")) == 3
+        assert connection.scalar(text("SELECT mineral FROM profiles")) == "Grt"
+    command.upgrade(config, "head")
+
+
+def test_downgrade_refuses_to_lose_new_analyses(scratch):
+    config = Config(ALEMBIC_INI)
+    command.upgrade(config, "f5a6b7c8d9e0")
+    with scratch.begin() as connection:
+        for statement in OLD_DATA[:2]:
+            connection.execute(text(statement))
+    command.upgrade(config, "head")
+    with scratch.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO samples (id, project_id, name, description)"
+                " VALUES (99, 1, 'new', '');"
+                "CREATE TABLE analyses_s99 PARTITION OF analyses FOR VALUES IN (99);"
+                "INSERT INTO analyses (sample_id, kind, label, values)"
+                " VALUES (99, 'spot', 'x', '{}')"
+            )
+        )
+    with pytest.raises(RuntimeError, match="would be lost"):
+        command.downgrade(config, "f5a6b7c8d9e0")

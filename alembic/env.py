@@ -3,7 +3,10 @@ from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-from petroapi import models  # noqa: F401  registers all tables on Base.metadata
+from petroapi import (
+    models,  # noqa: F401  registers all tables on Base.metadata
+    partitions,
+)
 from petroapi.database import Base
 from petroapi.settings import get_settings
 
@@ -26,6 +29,24 @@ target_metadata = Base.metadata
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
 # ... etc.
+
+
+def include_name(name, type_, parent_names) -> bool:
+    """Leave the partitions and the tables and columns kept from older schemas."""
+    if name is None:
+        return True
+    if type_ == "table" and name.startswith(partitions.PREFIX):
+        return False
+    return not name.startswith("legacy_")
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    # constraints and indexes of the legacy tables and columns
+    table = getattr(obj, "table", None)
+    if table is not None and table.name.startswith("legacy_"):
+        return False
+    columns = getattr(obj, "columns", [])
+    return not any(column.name.startswith("legacy_") for column in columns)
 
 
 def run_migrations_offline() -> None:
@@ -66,7 +87,12 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_name=include_name,
+            include_object=include_object,
+        )
 
         with context.begin_transaction():
             context.run_migrations()

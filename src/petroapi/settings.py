@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     dbuser: str
     dbpassword: str
 
+    # where uploaded images, maps and reports are kept
+    files_dir: str = "files"
+    max_file_mb: int = 512
+
     @property
     def database_url(self) -> str:
         return f"postgresql+psycopg2://{self.dbuser}:{self.dbpassword}@{self.dbhost}/{self.dbname}"

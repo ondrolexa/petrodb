@@ -57,4 +57,20 @@ find "$WEEK_DIR"   -maxdepth 1 -name 'petrodb_*.dump' -mtime "+$((KEEP_WEEKS * 7
 find "$MONTH_DIR"  -maxdepth 1 -name 'petrodb_*.dump' -mtime "+$((KEEP_MONTHS * 31))" -delete
 find "$YEAR_DIR"   -maxdepth 1 -name 'petrodb_*.dump' -mtime "+$((KEEP_YEARS * 366))" -delete
 
+# Uploaded files are stored under the hash of their content and never change, so
+# adding the new ones is a complete backup. They are not pruned.
+FILES_DIR="${FILES_DIR:-/files}"
+if [ -d "$FILES_DIR" ]; then
+    mkdir -p "$BACKUP_DIR/files"
+    for file in "$FILES_DIR"/??/*; do
+        [ -f "$file" ] || continue
+        target="$BACKUP_DIR/files/${file#"$FILES_DIR"/}"
+        [ -f "$target" ] && continue
+        mkdir -p "$(dirname "$target")"
+        cp "$file" "$target.tmp"
+        mv "$target.tmp" "$target"
+    done
+    log "Files backed up to $BACKUP_DIR/files ($(du -sh "$BACKUP_DIR/files" | cut -f1))"
+fi
+
 log "Retention pruning complete (keep: ${KEEP_RECENT_DAYS}d recent, ${KEEP_WEEKS}w weekly, ${KEEP_MONTHS}m monthly, ${KEEP_YEARS}y yearly)."

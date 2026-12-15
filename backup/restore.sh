@@ -17,7 +17,7 @@ if [ ! -f "$DUMP_FILE" ]; then
     exit 1
 fi
 
-echo "WARNING: this will DROP and recreate objects in database '$DBNAME' on $DBHOST."
+echo "WARNING: this will DROP everything in database '$DBNAME' on $DBHOST."
 echo "Restoring from: $DUMP_FILE"
 printf "Type 'yes' to continue: "
 read -r confirm
@@ -26,11 +26,15 @@ if [ "$confirm" != "yes" ]; then
     exit 1
 fi
 
-# --clean --if-exists: drop existing objects before recreating them.
-# --single-transaction: all-or-nothing - a failure rolls back completely
-# instead of leaving the database half-restored.
-PGPASSWORD="$DBPASSWORD" pg_restore -h "$DBHOST" -U "$DBUSER" -d "$DBNAME" \
-    --clean --if-exists --no-owner --no-privileges --single-transaction \
-    "$DUMP_FILE"
+# `pg_restore --clean` cannot drop the partitions of `analyses`, nor tables the
+# dump does not know about. So the schema is emptied and the dump loaded, in one
+# transaction - a failure rolls back completely. The dump is turned into SQL
+# first, so that a damaged file is noticed before anything is dropped.
+SQL=$(mktemp)
+trap 'rm -f "$SQL"' EXIT
+echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" > "$SQL"
+pg_restore --no-owner --no-privileges -f - "$DUMP_FILE" >> "$SQL"
+PGPASSWORD="$DBPASSWORD" psql -h "$DBHOST" -U "$DBUSER" -d "$DBNAME" \
+    --single-transaction --set ON_ERROR_STOP=1 --quiet -f "$SQL" > /dev/null
 
 echo "Restore complete."

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
 from petroapi.deps import DB, OwnedProject
-from petroapi.models import AnalyticalSession
+from petroapi.models import AnalyticalSession, SessionChannel
 from petroapi.schema import SessionCreateSchema, SessionSchema
 
 router = APIRouter()
@@ -33,7 +33,10 @@ def check_name_is_free(db: DB, project_id: int, name: str) -> None:
 @router.post("/session/{project_id}", response_model=SessionSchema)
 def create_session(project: OwnedProject, session: SessionCreateSchema, db: DB):
     check_name_is_free(db, project.id, session.name)
-    new_session = AnalyticalSession(**session.model_dump(), project_id=project.id)
+    new_session = AnalyticalSession(
+        **session.model_dump(exclude={"channels"}), project_id=project.id
+    )
+    new_session.channels = [SessionChannel(**c.model_dump()) for c in session.channels]
     db.add(new_session)
     db.commit()
     db.refresh(new_session)
@@ -61,8 +64,14 @@ def update_session(
     session = find_session(db, project.id, session_id)
     if update.name != session.name:
         check_name_is_free(db, project.id, update.name)
-    for field, value in update.model_dump(exclude_unset=True).items():
+    for field, value in update.model_dump(
+        exclude_unset=True, exclude={"channels"}
+    ).items():
         setattr(session, field, value)
+    if "channels" in update.model_fields_set:
+        session.channels = []
+        db.flush()  # the old names must be gone before they are inserted again
+        session.channels = [SessionChannel(**c.model_dump()) for c in update.channels]
     db.commit()
     db.refresh(session)
     return session

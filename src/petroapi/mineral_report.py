@@ -3,7 +3,7 @@
 ``python -m petroapi.mineral_report``. Only reads the database.
 """
 
-from sqlalchemy import column, func, select, table
+from sqlalchemy import column, func, inspect, select, table
 
 from petroapi import ima
 from petroapi.database import engine
@@ -23,7 +23,9 @@ def describe(name: str) -> str:
 
 def main() -> None:
     with engine.connect() as connection:
-        for name in ("spots", "profiles"):
+        # before the analyses table, the minerals were in two tables
+        old = inspect(connection).has_table("spots")
+        for name in ("spots", "profiles") if old else ("analyses", "grains"):
             rows = table(name, column("mineral"))
             counts = connection.execute(
                 select(rows.c.mineral, func.count())
